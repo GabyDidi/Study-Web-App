@@ -48,6 +48,27 @@ Admin (header `X-Admin-Key: <ADMIN_KEY>`): `GET /api/admin/past-questions?status
 List endpoints return `{items, total, limit, offset}`. Errors are `{"detail": ...}` with a proper status code
 (422 bad input, 404, 413 file too big, 415 not a PDF, 429 rate limited).
 
+
+### Student accounts
+
+Accounts live on the server. Logging in sets an **HttpOnly** cookie (`hub_session`) that page JavaScript cannot read; the database stores only its SHA-256. Passwords are hashed with PBKDF2-SHA256 (390,000 rounds, random salt). Requests from another port (Live Server) work because CORS allows credentials for the origins in `CORS_ORIGINS`.
+
+| Method & path | What it does |
+|---|---|
+| GET /api/auth/status | `{user}` or `{user: null}`. Always 200 |
+| POST /api/auth/signup | `{email, matric, displayName, password}`. Email must end in `ALLOWED_EMAIL_DOMAINS`. Email, matric and display name are unique |
+| POST /api/auth/login | `{identifier, password}`, identifier = email or matric. Same message for unknown user and wrong password; locked for `LOGIN_LOCK_SECONDS` after `MAX_FAILED_LOGINS` wrong tries |
+| POST /api/auth/logout | ends this session |
+| GET /api/me | your profile (401 if not logged in) |
+| PUT /api/me/name | `{displayName}` |
+| POST /api/me/password | `{current, new}`. Logs out your other devices |
+| POST /api/me/delete | `{password}`. Deletes the account and saved items; posts stay |
+| GET /api/me/saved?kind= | your saved items (`all`, `pq`, `course`, `book`, `site`, `post`) |
+| PUT /api/me/saved | `{kind, id, title, subtitle?, url?}`. Saving twice keeps one |
+| DELETE /api/me/saved?kind=&id= | remove one (id in the query because course/site ids are web addresses) |
+
+Posting while logged in always uses your display name. Visitors who are not logged in can still post, but not under a name that belongs to a registered student. The write rate limit counts **per account** for logged-in students (campus Wi-Fi shares one IP) and per IP for everyone else.
+
 ## How the frontend is connected
 
 The pages talk to this API through `api.js` (one small file every page loads first):
@@ -84,6 +105,8 @@ Keep using `textContent` (never `innerHTML`) for everything the API returns: the
 
 ## Known limits (good next steps)
 
-- There are no user accounts, so author names are free text and anyone can post as anyone. "Helpful" is deduplicated by a
-  random browser id, which is fine against casual double-clicking but not against a determined person. Next step: login with MTU email.
+- Nobody checks yet that a student really owns the email they sign up with. Next step: send a confirmation email.
+- "Helpful" is deduplicated by a random browser id, which is fine against casual double-clicking but not against a
+  determined person. Next step: count Helpful per account.
+- Login lockout and rate limits are kept in memory, so they reset when the server restarts and only work with one server process.
 - Posts can only be removed by an admin. SQLite is fine for a student project; switch `DATABASE_URL` to Postgres for real traffic.

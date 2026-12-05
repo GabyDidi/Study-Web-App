@@ -86,9 +86,14 @@
     var u = window.HubAuth ? HubAuth.cached() : null;
     return u ? u.displayName : '';
   }
+  /* Logged in: the server always uses your display name, so the box shows it and is locked.
+     Not logged in: type any name, or leave it empty to post as Anonymous. */
   function fillMyName() {
-    var input = $('postName');
-    if (!input.value || input.dataset.auto === '1') { input.value = myName(); input.dataset.auto = '1'; }
+    var input = $('postName'), name = myName();
+    input.readOnly = !!name;
+    input.title = name ? 'You are logged in, so you post as ' + name + '.' : '';
+    if (name) { input.value = name; input.dataset.auto = '1'; }
+    else if (input.dataset.auto === '1') { input.value = ''; }
   }
   $('postName').addEventListener('input', function () { this.dataset.auto = '0'; });
 
@@ -350,6 +355,7 @@
     var nm = el('input', 'neo-inset');
     nm.type = 'text'; nm.maxLength = 30; nm.placeholder = 'Your name (optional)';
     nm.value = myName();
+    nm.readOnly = !!myName();
     nm.setAttribute('aria-label', 'Your name (optional)');
     var send = el('button', 'btn btn-primary small', 'Reply');
     send.type = 'submit';

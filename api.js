@@ -112,7 +112,8 @@
 
   function attempt(method, path, options) {
     var headers = { 'X-Client-Id': clientId };
-    var init = { method: method, headers: headers };
+    // credentials: 'include' sends the login cookie, also when the pages run on another port (Live Server).
+    var init = { method: method, headers: headers, credentials: 'include' };
     if (options.json !== undefined) {
       headers['Content-Type'] = 'application/json';
       init.body = JSON.stringify(options.json);
@@ -151,8 +152,8 @@
     clientId: clientId,
     get: function (path, query) { return request('GET', path, { query: query }); },
     post: function (path, json) { return request('POST', path, { json: json }); },
-    put: function (path) { return request('PUT', path); },
-    del: function (path) { return request('DELETE', path); },
+    put: function (path, json) { return request('PUT', path, json ? { json: json } : {}); },
+    del: function (path, query) { return request('DELETE', path, { query: query }); },
     upload: function (path, formData) { return request('POST', path, { form: formData }); }
   };
 })();

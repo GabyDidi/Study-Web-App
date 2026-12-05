@@ -8,7 +8,8 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import Settings, get_settings
 from .db import Base, make_engine, make_session_factory
-from .routers import admin, discussion, past_questions, resources
+from .accounts import LoginGuard
+from .routers import accounts, admin, discussion, past_questions, resources
 from .security import RateLimiter
 from .seed import seed_samples
 
@@ -51,11 +52,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.session_factory = session_factory
     app.state.limiter = RateLimiter()
+    app.state.auth_limiter = RateLimiter()
+    app.state.login_guard = LoginGuard()
 
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_methods=["GET", "POST", "PUT", "DELETE"],
+        allow_credentials=True,   # lets the login cookie travel when the pages run on another port (Live Server)
         allow_headers=["Content-Type", "X-Client-Id", "X-Admin-Key"],
         max_age=600,
     )
@@ -73,7 +77,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def health():
         return {"status": "ok"}
 
-    for r in (past_questions.router, discussion.router, resources.router, admin.router):
+    for r in (past_questions.router, discussion.router, resources.router, admin.router, accounts.router):
         app.include_router(r)
 
     # Optional: serve the static frontend from the same server (set FRONTEND_DIR). Mounted last
