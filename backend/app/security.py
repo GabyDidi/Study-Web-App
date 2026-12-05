@@ -7,6 +7,9 @@ from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, Request
 
+from .accounts import optional_user
+from .models import User
+
 _CLIENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 
 
@@ -55,11 +58,16 @@ class RateLimiter:
         self._hits.clear()
 
 
-def write_rate_limit(request: Request) -> None:
+def write_rate_limit(request: Request, user: Annotated[User | None, Depends(optional_user)]) -> None:
     limit = request.app.state.settings.rate_limit_writes_per_min
     if limit <= 0:
         return
-    ip = request.client.host if request.client else "unknown"
-    if not request.app.state.limiter.check(ip, limit):
+    # Logged in: count per account, because a whole campus can share one Wi-Fi IP address.
+    # Not logged in: count per IP, as before.
+    if user is not None:
+        key = f"user:{user.id}"
+    else:
+        key = "ip:" + (request.client.host if request.client else "unknown")
+    if not request.app.state.limiter.check(key, limit):
         raise HTTPException(429, "Too many requests. Please wait a minute and try again.",
                             headers={"Retry-After": "60"})

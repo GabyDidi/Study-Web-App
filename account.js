@@ -10,7 +10,6 @@
   var next = Auth.safeNext(params.get('next'));
 
   if (params.get('why') === 'save') { $('whyNotice').hidden = false; }
-  $('localNotice').hidden = !Auth.localOnly;
   $('matricHint').textContent = Auth.config.MATRIC_HINT;
 
   /* Turn a form button into "Please wait..." while something slow happens, and back again. */

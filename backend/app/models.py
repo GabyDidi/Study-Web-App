@@ -71,3 +71,49 @@ class PastQuestion(Base):
     status: Mapped[str] = mapped_column(String(10), default="pending", index=True)
     is_sample: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ---------------------------------------------------------------------------
+# Student accounts (added with the account feature). These are NEW tables, so
+# create_all() adds them to an existing database without touching the old ones.
+# ---------------------------------------------------------------------------
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    email: Mapped[str] = mapped_column(String(120), unique=True, index=True)        # stored lower-case
+    matric: Mapped[str] = mapped_column(String(20), unique=True, index=True)        # stored upper-case
+    display_name: Mapped[str] = mapped_column(String(30))
+    display_key: Mapped[str] = mapped_column(String(30), unique=True, index=True)   # lower-case, for uniqueness
+    password_hash: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    sessions: Mapped[list["UserSession"]] = relationship(cascade="all, delete-orphan")
+    saved: Mapped[list["SavedItem"]] = relationship(cascade="all, delete-orphan")
+
+
+class UserSession(Base):
+    """A login. The browser holds a random token in an HttpOnly cookie; only its SHA-256 is stored here,
+    so a copy of the database cannot be used to log in as anyone."""
+    __tablename__ = "user_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SavedItem(Base):
+    """A bookmark: a past question, course, textbook, learning site or discussion post."""
+    __tablename__ = "saved_items"
+    __table_args__ = (UniqueConstraint("user_id", "kind", "item_id", name="uq_saved_user_item"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(8))          # pq | course | book | site | post
+    item_id: Mapped[str] = mapped_column(String(500))     # a number, or a web address for courses/sites
+    title: Mapped[str] = mapped_column(String(140))
+    subtitle: Mapped[str] = mapped_column(String(200), default="")
+    url: Mapped[str] = mapped_column(String(500), default="")
+    saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

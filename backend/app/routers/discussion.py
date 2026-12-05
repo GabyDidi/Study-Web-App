@@ -6,8 +6,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from .. import catalog
+from ..accounts import optional_user
 from ..db import get_db
-from ..models import HelpfulVote, Post, Reply
+from ..models import HelpfulVote, Post, Reply, User
 from ..schemas import (CategoryList, CategoryOut, HelpfulOut, PostCreate, PostList, PostOut,
                        ReplyCreate, ReplyOut, to_ms)
 from ..security import optional_client_id, required_client_id, write_rate_limit
@@ -15,6 +16,21 @@ from ..security import optional_client_id, required_client_id, write_rate_limit
 router = APIRouter(prefix="/api", tags=["discussion"])
 
 DB = Annotated[Session, Depends(get_db)]
+MaybeUser = Annotated[User | None, Depends(optional_user)]
+
+
+def author_name(db: Session, user: User | None, typed: str) -> str:
+    """Logged in: always your display name. Not logged in: the typed name, but never a name that
+    belongs to a registered student, so nobody can post pretending to be them."""
+    if user is not None:
+        return user.display_name
+    name = " ".join((typed or "").split())
+    if not name:
+        return "Anonymous"
+    if db.scalar(select(User.id).where(User.display_key == name.lower())):
+        raise HTTPException(409, "That name belongs to a registered student. Log in to post as yourself, "
+                                 "or leave the name empty to post as Anonymous.")
+    return name
 
 
 def reply_out(r: Reply) -> ReplyOut:
@@ -89,10 +105,10 @@ def list_posts(
 
 
 @router.post("/posts", response_model=PostOut, status_code=201, dependencies=[Depends(write_rate_limit)])
-def create_post(data: PostCreate, db: DB):
+def create_post(data: PostCreate, db: DB, user: MaybeUser):
     post = Post(
         cat=data.cat, title=data.title, body=data.body,
-        author=data.author or "Anonymous",
+        author=author_name(db, user, data.author),
         # Same rule as the frontend: only event posts keep a date.
         event_date=data.event_date if data.cat == "events" else "",
     )
@@ -112,9 +128,9 @@ def get_post(post_id: int, db: DB, client_id: Annotated[str | None, Depends(opti
 
 @router.post("/posts/{post_id}/replies", response_model=ReplyOut, status_code=201,
              dependencies=[Depends(write_rate_limit)])
-def create_reply(post_id: int, data: ReplyCreate, db: DB):
+def create_reply(post_id: int, data: ReplyCreate, db: DB, user: MaybeUser):
     _get_post_or_404(db, post_id)
-    reply = Reply(post_id=post_id, body=data.body, author=data.author or "Anonymous")
+    reply = Reply(post_id=post_id, body=data.body, author=author_name(db, user, data.author))
     db.add(reply)
     # Atomic increment: safe if two replies arrive at the same moment.
     db.execute(update(Post).where(Post.id == post_id).values(reply_count=Post.reply_count + 1))
